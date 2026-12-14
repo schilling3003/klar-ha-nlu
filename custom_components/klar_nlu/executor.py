@@ -42,6 +42,11 @@ _FAILED_HINT = {
         "en": "There are no lights available in that area.",
         "fr": "Il n'y a pas de lumières disponibles dans cette zone.",
     },
+    "light_color_unsupported": {
+        "de": "Diese Lampen unterstützen keine Farben.",
+        "en": "Those lights don't support colors.",
+        "fr": "Ces lampes ne prennent pas en charge les couleurs.",
+    },
 }
 _PARTIAL = {
     "de": "Ein Schritt ist fehlgeschlagen.",

@@ -20,7 +20,7 @@ from .dispatch_media import (
     start_idle_music,
 )
 from .dispatch_result import IntentStepResult, fail as _fail, ok as _ok
-from .dispatch_table import ENTITY_INTENTS, build_service_call
+from .dispatch_table import ENTITY_INTENTS, build_service_call, light_supports_request
 from .dispatch_timer import prepare_timer_slots, run_timer_helper
 from .floor_query import (
     area_status_rooms,
@@ -391,6 +391,8 @@ async def run_entity(
                 return _fail("invalid_temperature")
             return _fail("unsupported_service")
         service, data = built
+        if name == "HassLightSet" and domain == "light" and not light_supports_request(state, data):
+            return _fail("light_color_unsupported")
     try:
         await hass.services.async_call(
             domain,
@@ -437,14 +439,26 @@ async def light_set_place(
     targets = [state for _area_name, states in rooms for state in states]
     if not targets:
         return _fail("no_lights_in_area")
-    succeeded = False
-    last_error = "light_unavailable"
+    # Bulbs that cannot honor the requested color are skipped, not failed:
+    # in a mixed room the color-capable lights still respond. Only when no
+    # bulb in the area can show the color does the step refuse outright.
+    planned: list[tuple[Any, str, dict[str, Any]]] = []
+    skipped_color = False
     for state in targets:
-        entity_id = str(state.entity_id)
-        built = build_service_call("light", "HassLightSet", entity_id, slots, state)
+        built = build_service_call("light", "HassLightSet", str(state.entity_id), slots, state)
         if built is None:
             continue
         service, data = built
+        if light_supports_request(state, data):
+            planned.append((state, service, data))
+        else:
+            skipped_color = True
+    if not planned:
+        return _fail("light_color_unsupported" if skipped_color else "light_unavailable")
+    succeeded = False
+    last_error = "light_unavailable"
+    for state, service, data in planned:
+        entity_id = str(state.entity_id)
         try:
             await hass.services.async_call("light", service, data, blocking=True)
         except Exception as err:  # noqa: BLE001 — HA services are a boundary

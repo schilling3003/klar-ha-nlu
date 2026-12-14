@@ -112,6 +112,28 @@ def light_turn_on(slots: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+_COLOR_MODES = frozenset({"hs", "xy", "rgb", "rgbw", "rgbww"})
+
+
+def light_supports_request(state: Any, data: dict[str, Any]) -> bool:
+    """False when the service data asks for a color mode the light lacks.
+
+    HA silently strips unsupported color parameters instead of erroring, so
+    without this check a color request on a white-ambiance bulb "succeeds"
+    and the speech claims a color the light can never show.
+    """
+    attrs = getattr(state, "attributes", None)
+    modes = attrs.get("supported_color_modes") if isinstance(attrs, dict) else None
+    if not isinstance(modes, (list, tuple, set, frozenset)):
+        return True
+    supported = {str(mode) for mode in modes}
+    if "color_name" in data and not (supported & _COLOR_MODES):
+        return False
+    if "color_temp_kelvin" in data and "color_temp" not in supported:
+        return False
+    return True
+
+
 def climate_set_data(slots: dict[str, Any], state: Any = None) -> dict[str, Any] | None:
     """Temperature only — never force ``hvac_mode: heat`` (H-11).
 
