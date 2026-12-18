@@ -360,7 +360,7 @@ async def run_entity(
         data.update(light_turn_on(slots))
     elif name == "HassClimateSetTemperature" and domain == "climate":
         service = "set_temperature"
-        extra = climate_set_data(slots, state)
+        extra = climate_set_data(slots, state, hass)
         if extra is None:
             return _fail("invalid_temperature")
         data.update(extra)
@@ -418,16 +418,92 @@ def light_turn_on(slots: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def climate_set_data(slots: dict[str, Any], state: Any) -> dict[str, Any] | None:
+def climate_set_data(slots: dict[str, Any], state: Any, hass: HomeAssistant | None = None) -> dict[str, Any] | None:
     try:
-        data = {"temperature": float(slots.get("temperature", {}).get("value"))}
+        canonical_celsius = float(slots.get("temperature", {}).get("value"))
     except (TypeError, ValueError):
         return None
     attrs = getattr(state, "attributes", None) or {}
-    mode = str((attrs.get("hvac_mode") if isinstance(attrs, dict) else None) or getattr(state, "state", "") or "")
-    if mode.casefold() in {"off", "idle", "frost"}:
-        data["hvac_mode"] = "heat"
+    if not isinstance(attrs, dict):
+        attrs = {}
+    unit = _service_temperature_unit(hass, attrs)
+    value = _round_service_temperature(_canonical_celsius_to_unit(canonical_celsius, unit))
+    mode = str(attrs.get("hvac_mode") or getattr(state, "state", "") or "").casefold()
+    side = str(slots.get("temperature_side", {}).get("value") or "").casefold()
+    inactive = mode in {"off", "idle", "frost"}
+    if not inactive and _uses_temperature_range(attrs, mode):
+        low = _number(attrs.get("target_temp_low"))
+        high = _number(attrs.get("target_temp_high"))
+        if low is None or high is None or high <= low:
+            return None
+        if side == "heat":
+            low = value
+        elif side == "cool":
+            high = value
+        else:
+            span = high - low
+            low = _round_service_temperature(value - span / 2.0)
+            high = _round_service_temperature(low + span)
+        if low > high:
+            return None
+        data = {"target_temp_low": low, "target_temp_high": high}
+    else:
+        if (side == "heat" and mode == "cool") or (side == "cool" and mode == "heat"):
+            return None
+        data = {"temperature": value}
+    if inactive:
+        data["hvac_mode"] = "cool" if side == "cool" else "heat"
     return data
+
+
+def _uses_temperature_range(attrs: dict[str, Any], mode: str) -> bool:
+    if not _supports_temperature_range(attrs):
+        return False
+    if mode == "heat_cool":
+        return True
+    has_range = _number(attrs.get("target_temp_low")) is not None and _number(attrs.get("target_temp_high")) is not None
+    return has_range and attrs.get("temperature") in (None, "")
+
+
+def _supports_temperature_range(attrs: dict[str, Any]) -> bool:
+    try:
+        features = int(attrs.get("supported_features") or 0)
+    except (TypeError, ValueError):
+        features = 0
+    if features & 2:
+        return True
+    return _number(attrs.get("target_temp_low")) is not None and _number(attrs.get("target_temp_high")) is not None
+
+
+def _number(value: Any) -> float | None:
+    try:
+        if value is None or isinstance(value, bool):
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _service_temperature_unit(hass: HomeAssistant | None, attrs: dict[str, Any]) -> str:
+    units = getattr(getattr(hass, "config", None), "units", None)
+    labels = [getattr(units, "temperature_unit", None), attrs.get("temperature_unit"), attrs.get("unit_of_measurement")]
+    for label in labels:
+        compact = str(label or "").replace(" ", "").casefold()
+        if "fahrenheit" in compact or "°f" in compact or compact == "f":
+            return "imperial"
+        if compact:
+            return "metric"
+    return "metric"
+
+
+def _canonical_celsius_to_unit(value: float, unit: str) -> float:
+    if unit == "imperial":
+        return value * 9.0 / 5.0 + 32.0
+    return value
+
+
+def _round_service_temperature(value: float) -> float:
+    return round(value, 1)
 
 
 async def climate_set(

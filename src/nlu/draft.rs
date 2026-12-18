@@ -4,7 +4,7 @@ use crate::parse::clause_support::last_visible;
 use crate::parse::compound::CompoundSplit;
 use crate::parse::infer::{looks_like_correction, match_custom};
 use crate::parse::numbers::first_number;
-use crate::parse::respond::{speak, speak_correction, speak_need_target, speak_unknown};
+use crate::parse::respond::{speak_correction, speak_in_units, speak_need_target, speak_unknown};
 use crate::parse::slots::{fill_pending_timer_duration, intent_with_entity};
 use crate::types::{
     allow_permitted, first_matching_rule, first_seed_match, Intent, IntentCandidate, IntentPlan, ParseDecision, PolicyHit, PolicyTrace,
@@ -274,7 +274,7 @@ pub(super) fn safety_decision(mut draft: Draft, context: &ParseContext<'_>) -> D
                 return invalid_plan(draft, PlanInvalid::UnsafeTarget);
             }
             let intents = filtered.intents();
-            draft.speech = speak(&intents, context.settings.personality, false, Some(context.home));
+            draft.speech = speak_in_units(&intents, context.settings.personality, false, Some(context.home), context.settings.unit_system);
             draft.commit.remember = intents;
         }
         draft.confidence = filtered.confidence;
@@ -440,7 +440,7 @@ fn execute_plan(
         })
     });
     let intents = plan.intents();
-    let speech = speak(&intents, context.settings.personality, false, Some(context.home));
+    let speech = speak_in_units(&intents, context.settings.personality, false, Some(context.home), context.settings.unit_system);
     Draft {
         decision: ParseDecision::Execute,
         confidence: plan.confidence,

@@ -1,6 +1,6 @@
 use super::*;
 use crate::lang::bind;
-use crate::types::Intent;
+use crate::types::{Intent, UnitSystem};
 
 #[test]
 fn speech_follows_pinned_pack() {
@@ -80,6 +80,15 @@ fn light_set_speaks_color_not_percent() {
     assert!(de.to_lowercase().contains("rot"), "{de}");
     assert!(!de.contains('?'), "{de}");
     assert!(!de.to_lowercase().contains("prozent"), "{de}");
+}
+
+#[test]
+fn climate_speech_converts_canonical_celsius_to_operator_unit() {
+    let _en = bind(&["en".into()]);
+    let intent = Intent::new("HassClimateSetTemperature").with("entity_id", "climate.thermostat").with("temperature", "16.67");
+    let speech = speak_in_units(&[intent], Personality::Default, false, None, UnitSystem::Imperial);
+    assert!(speech.contains("62"), "{speech}");
+    assert!(!speech.contains("16.67"), "{speech}");
 }
 
 #[test]

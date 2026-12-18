@@ -68,16 +68,34 @@ fn token_scale(token: &str) -> Option<TempScale> {
     None
 }
 
-/// Spoken number → HA Celsius (parse treats HA as metric).
-pub fn to_ha_celsius(spoken: i32, tokens: &[String], operator: UnitSystem) -> i32 {
+/// Spoken number → canonical Celsius. Imperial input keeps two decimal places so
+/// the dispatcher can round back to the originally spoken whole Fahrenheit degree.
+pub fn to_ha_celsius(spoken: f64, tokens: &[String], operator: UnitSystem) -> f64 {
     let scale = uttered_scale(tokens).unwrap_or_else(|| TempScale::from_unit_system(operator));
     match scale {
         TempScale::Celsius => spoken,
-        TempScale::Fahrenheit => fahrenheit_to_celsius(spoken),
+        TempScale::Fahrenheit => fahrenheit_to_celsius_f(spoken),
     }
 }
 
-/// Rewrite a bound set-temp slot into the HA Celsius value.
+fn format_canonical_celsius(value: f64) -> String {
+    if nearly_int(value) {
+        return format!("{}", value.round() as i32);
+    }
+    let rounded = format!("{value:.2}");
+    rounded.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+fn temperature_side(tokens: &[String]) -> Option<&'static str> {
+    match crate::home::roles::wanted_climate_kind(tokens, crate::lang::catalog()) {
+        Some(crate::home::roles::ClimateKind::Heat) => Some("heat"),
+        Some(crate::home::roles::ClimateKind::Cool) => Some("cool"),
+        None => None,
+    }
+}
+
+/// Rewrite a bound set-temp slot into the canonical Celsius value and carry the
+/// spoken heating/cooling side for thermostats that expose a heat/cool range.
 pub fn bind_set_temp(intent: &mut Intent, tokens: &[String], operator: UnitSystem) {
     if intent.name != "HassClimateSetTemperature" {
         return;
@@ -85,14 +103,15 @@ pub fn bind_set_temp(intent: &mut Intent, tokens: &[String], operator: UnitSyste
     let Some(raw) = intent.slot("temperature") else {
         return;
     };
-    let Ok(spoken) = raw.parse::<i32>() else {
+    let Ok(spoken) = raw.parse::<f64>() else {
         return;
     };
-    let ha = to_ha_celsius(spoken, tokens, operator);
-    if ha.to_string() == raw {
-        return;
+    let ha = format_canonical_celsius(to_ha_celsius(spoken, tokens, operator));
+    let mut rewritten = intent.clone().with_set("temperature", ha);
+    if let Some(side) = temperature_side(tokens) {
+        rewritten = rewritten.with_set("temperature_side", side);
     }
-    *intent = intent.clone().with_set("temperature", ha.to_string());
+    *intent = rewritten;
 }
 
 pub fn convert_value(value: f64, from: TempScale, to: UnitSystem) -> f64 {
@@ -206,13 +225,28 @@ mod tests {
     #[test]
     fn parse_uses_setting_unless_word_overrides() {
         let bare = ["set".into(), "to".into(), "70".into()];
-        assert_eq!(to_ha_celsius(70, &bare, UnitSystem::Imperial), 21);
-        assert_eq!(to_ha_celsius(21, &["21".into(), "grad".into()], UnitSystem::Metric), 21);
-        assert_eq!(to_ha_celsius(21, &["21".into(), "grad".into()], UnitSystem::Imperial), 21);
+        assert!((to_ha_celsius(70.0, &bare, UnitSystem::Imperial) - 21.111).abs() < 0.001);
+        assert_eq!(to_ha_celsius(21.0, &["21".into(), "grad".into()], UnitSystem::Metric), 21.0);
+        assert_eq!(to_ha_celsius(21.0, &["21".into(), "grad".into()], UnitSystem::Imperial), 21.0);
         let explicit = ["70".into(), "fahrenheit".into()];
-        assert_eq!(to_ha_celsius(70, &explicit, UnitSystem::Metric), 21);
+        assert!((to_ha_celsius(70.0, &explicit, UnitSystem::Metric) - 21.111).abs() < 0.001);
         let celsius = ["21".into(), "celsius".into()];
-        assert_eq!(to_ha_celsius(21, &celsius, UnitSystem::Imperial), 21);
+        assert_eq!(to_ha_celsius(21.0, &celsius, UnitSystem::Imperial), 21.0);
+    }
+
+    #[test]
+    fn imperial_setpoint_keeps_whole_fahrenheit_precision_and_side() {
+        let tokens = ["set".into(), "thermostat".into(), "heat".into(), "to".into(), "62".into()];
+        let mut intent = Intent::new("HassClimateSetTemperature").with("temperature", "62");
+        bind_set_temp(&mut intent, &tokens, UnitSystem::Imperial);
+        assert_eq!(intent.slot("temperature"), Some("16.67"));
+        assert_eq!(intent.slot("temperature_side"), Some("heat"));
+
+        let cooling = ["set".into(), "cooling".into(), "to".into(), "77".into()];
+        let mut intent = Intent::new("HassClimateSetTemperature").with("temperature", "77");
+        bind_set_temp(&mut intent, &cooling, UnitSystem::Imperial);
+        assert_eq!(intent.slot("temperature"), Some("25"));
+        assert_eq!(intent.slot("temperature_side"), Some("cool"));
     }
 
     #[test]

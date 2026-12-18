@@ -2,7 +2,7 @@ use klar_nlu::home::default_home;
 use klar_nlu::nlu;
 use klar_nlu::parse::parse;
 use klar_nlu::session::Session;
-use klar_nlu::types::{Intent, IntentPlan, ParseDecision, ParseOutcome, RefineBand, Settings, PARSE_SCHEMA_VERSION};
+use klar_nlu::types::{Intent, IntentPlan, ParseDecision, ParseOutcome, RefineBand, Settings, UnitSystem, PARSE_SCHEMA_VERSION};
 
 fn stable_json(mut outcome: ParseOutcome) -> String {
     for stage in &mut outcome.trace.stages {
@@ -265,6 +265,45 @@ fn compound_heating_inherits_mentioned_room() {
         }),
         "{result:?}"
     );
+}
+
+#[test]
+fn climate_setpoint_side_and_imperial_precision_are_slotted() {
+    let home = klar_nlu::home::load_home_config(std::path::Path::new("tests/datasets/family_home_en/home_config.yaml")).expect("home");
+    let mut settings = Settings::pinned("en");
+    settings.unit_system = UnitSystem::Imperial;
+    for (text, temperature, side) in [
+        ("Set the upper floor thermostat heat to 62", "16.67", "heat"),
+        ("Set the upper floor thermostat heating setpoint to 62", "16.67", "heat"),
+        ("Set the upper floor thermostat cool to 77", "25", "cool"),
+        ("Set the upper floor thermostat cooling setpoint to 77", "25", "cool"),
+    ] {
+        let mut session = Session::new();
+        let result = parse(text, &home, &mut session, &[], &settings);
+        assert!(
+            result.intents.iter().any(|intent| {
+                intent.name == "HassClimateSetTemperature"
+                    && intent.slot("entity_id") == Some("climate.upper_thermostat")
+                    && intent.slot("temperature") == Some(temperature)
+                    && intent.slot("temperature_side") == Some(side)
+            }),
+            "{text}: {result:?}"
+        );
+    }
+
+    for text in ["Set the upper floor thermostat to 72", "Set the upper floor thermostat to 72 degrees"] {
+        let mut session = Session::new();
+        let result = parse(text, &home, &mut session, &[], &settings);
+        assert!(
+            result.intents.iter().any(|intent| {
+                intent.name == "HassClimateSetTemperature"
+                    && intent.slot("entity_id") == Some("climate.upper_thermostat")
+                    && intent.slot("temperature") == Some("22.22")
+                    && intent.slot("temperature_side").is_none()
+            }),
+            "{text}: {result:?}"
+        );
+    }
 }
 
 #[test]

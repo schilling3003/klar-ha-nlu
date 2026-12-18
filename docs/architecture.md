@@ -118,7 +118,9 @@ Klar erzeugt die üblichen Assist-Intents, unter anderem:
 
 `HassTurnOn`, `HassTurnOff`, `HassToggle`, `HassLightSet`, `HassClimateSetTemperature`, `HassGetState`, `HassSetPosition`, `HassFanSetSpeed`, `HassStartTimer`, `HassIncreaseTimer`, `HassShoppingListAddItem`, `HassMediaPause`, `HassMediaNext`, `HassVacuumStart`
 
-Slots: `entity_id`, `area`, `floor`, `domain`, plus je nach Aktion `brightness`, `temperature`, `position`, `percentage`, `color`, `duration`.
+Slots: `entity_id`, `area`, `floor`, `domain`, plus je nach Aktion `brightness`, `temperature`, `temperature_side`, `position`, `percentage`, `color`, `duration`.
+
+Bei Klima-Sollwerten ist `temperature` canonical Celsius und darf bis zu zwei Nachkommastellen tragen, damit Fahrenheit-Eingaben den Roundtrip ohne Drift überstehen. `temperature_side` ist optional: `heat` oder `cool`, wenn die Äußerung diese Seite eines Heat/Cool-Thermostats nennt.
 
 ## Grenzen
 

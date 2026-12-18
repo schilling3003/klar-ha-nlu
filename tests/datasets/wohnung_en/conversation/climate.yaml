@@ -23,7 +23,7 @@
   nlu_expect:
     intents:
       - intent: HassClimateSetTemperature
-        slots: {entity_id: climate.better_thermostat_wohnzimmer, temperature: 21}
+        slots: {entity_id: climate.better_thermostat_wohnzimmer, temperature: 21, temperature_side: heat}
     reject: false
     clarify: false
   speech_forbids:

@@ -94,6 +94,8 @@ Need a player in a room? Name the area (`Play the playlist Chill in the living r
 
 Temperatures spoken in °F: App → **Settings → unit system → imperial** (HA climate/weather values are converted).
 
+On a heat/cool thermostat, “set the heating setpoint to 67” changes only the low side and “set the cooling setpoint to 77” only the high side. A bare “set the thermostat to 72” keeps the existing span and centers it on 72.
+
 ## 5. House mapping
 
 On Home Assistant OS open sidebar **Klar NLU** (the App, not Lovelace **Klar**). **House → Mapping**. Voice, languages, and the LLM live under **Settings**.

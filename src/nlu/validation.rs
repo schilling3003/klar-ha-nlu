@@ -156,7 +156,13 @@ fn validate_slots(intent: &Intent) -> Result<(), PlanInvalid> {
         {
             Err(PlanInvalid::Schema)
         }
-        "HassClimateSetTemperature" if intent.slot("temperature").is_none() => Err(PlanInvalid::Schema),
+        "HassClimateSetTemperature" => {
+            if intent.slot("temperature").is_none() || !matches!(intent.slot("temperature_side"), None | Some("heat" | "cool")) {
+                Err(PlanInvalid::Schema)
+            } else {
+                Ok(())
+            }
+        }
         "HassFanSetSpeed" if intent.slot("percentage").is_none() => Err(PlanInvalid::Schema),
         "HassSetPosition" if intent.slot("position").is_none() => Err(PlanInvalid::Schema),
         "HassSetVolume" if intent.slot("volume_level").is_none() => Err(PlanInvalid::Schema),
@@ -261,7 +267,7 @@ fn allowed_slots(name: &str) -> &'static [&'static str] {
         "HassTurnOn" | "HassTurnOff" | "HassToggle" => &["entity_id", "area", "floor", "domain"],
         "HassGetState" => &["entity_id", "area", "floor", "domain", "media_status", "device_class", "state", "response"],
         "HassLightSet" => &["entity_id", "area", "floor", "domain", "brightness", "color", "brightness_step"],
-        "HassClimateSetTemperature" => &["entity_id", "area", "floor", "domain", "temperature"],
+        "HassClimateSetTemperature" => &["entity_id", "area", "floor", "domain", "temperature", "temperature_side"],
         "HassClimateGetTemperature" => &["entity_id", "area", "floor", "domain"],
         "HassFanSetSpeed" => &["entity_id", "area", "floor", "domain", "percentage"],
         "HassSetPosition" => &["entity_id", "area", "floor", "domain", "position"],

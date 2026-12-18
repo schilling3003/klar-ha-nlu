@@ -94,6 +94,8 @@ Player im Raum? Den Raum mitnennen (`Play the playlist Chill in the living room`
 
 Temperaturen in °F: App → **Settings → Einheitensystem → imperial** (HA-Werte werden umgerechnet).
 
+Bei einem Heat/Cool-Thermostat ändert „set the heating setpoint to 67“ nur die untere und „set the cooling setpoint to 77“ nur die obere Grenze. Ein einfaches „set the thermostat to 72“ behält den vorhandenen Abstand und zentriert ihn auf 72.
+
 ## 5. Haus → Zuordnung
 
 Unter Home Assistant OS die Seitenleiste **Klar NLU** öffnen (die App, nicht Lovelace **Klar**). **Haus → Zuordnung**. Stimme, Sprachen und das LLM liegen unter **Settings**.

@@ -118,7 +118,9 @@ Klar emits the usual Assist intents, including:
 
 `HassTurnOn`, `HassTurnOff`, `HassToggle`, `HassLightSet`, `HassClimateSetTemperature`, `HassGetState`, `HassSetPosition`, `HassFanSetSpeed`, `HassStartTimer`, `HassIncreaseTimer`, `HassShoppingListAddItem`, `HassMediaPause`, `HassMediaNext`, `HassVacuumStart`
 
-Slots: `entity_id`, `area`, `floor`, `domain`, plus `brightness`, `temperature`, `position`, `percentage`, `color`, `duration` depending on the action.
+Slots: `entity_id`, `area`, `floor`, `domain`, plus `brightness`, `temperature`, `temperature_side`, `position`, `percentage`, `color`, `duration` depending on the action.
+
+For climate setpoints, `temperature` is canonical Celsius and may carry up to two decimal places so Fahrenheit input survives the round trip without drift. `temperature_side` is optional: `heat` or `cool` when the utterance names that side of a heat/cool thermostat.
 
 ## Limits
 

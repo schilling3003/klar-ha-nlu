@@ -126,8 +126,12 @@ class _States:
         return [state for state in self._states.values() if state.entity_id.startswith(f"{domain}.")]
 
 
-def _hass(*states: _State) -> SimpleNamespace:
-    return SimpleNamespace(states=_States(*states), services=SimpleNamespace(async_call=AsyncMock()))
+def _hass(*states: _State, temperature_unit: str = "°C") -> SimpleNamespace:
+    return SimpleNamespace(
+        states=_States(*states),
+        services=SimpleNamespace(async_call=AsyncMock()),
+        config=SimpleNamespace(units=SimpleNamespace(temperature_unit=temperature_unit)),
+    )
 
 
 def _input(text: str = "test", device_id: str | None = None, satellite_id: str | None = None) -> SimpleNamespace:
@@ -595,6 +599,132 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args.args[2]["temperature"], 21.0)
         self.assertEqual(args.args[2]["hvac_mode"], "heat")
         self.assertNotIn("nicht geklappt", (spoken.speech or "").lower())
+
+    async def test_climate_set_converts_canonical_celsius_to_imperial(self) -> None:
+        climate = _State(
+            "climate.thermostat",
+            "heat",
+            friendly_name="Thermostat",
+            temperature=61.0,
+            temperature_unit="°F",
+            supported_features=1,
+        )
+        hass = _hass(climate, temperature_unit="°F")
+        spoken = await dispatch.handle_intent(
+            hass,
+            _input(),
+            _item("HassClimateSetTemperature", entity_id=climate.entity_id, temperature=16.67, temperature_side="heat"),
+            "en",
+            None,
+            lambda _entity_id: True,
+        )
+        self.assertTrue(spoken.ok)
+        args = hass.services.async_call.await_args
+        self.assertEqual(args.args[2]["temperature"], 62.0)
+        self.assertNotIn("target_temp_low", args.args[2])
+        self.assertNotIn("hvac_mode", args.args[2])
+
+    async def test_climate_heat_side_updates_low_range_in_imperial(self) -> None:
+        climate = _State(
+            "climate.thermostat",
+            "heat_cool",
+            friendly_name="Thermostat",
+            target_temp_low=65.0,
+            target_temp_high=79.0,
+            temperature=None,
+            temperature_unit="°F",
+            supported_features=3,
+        )
+        hass = _hass(climate, temperature_unit="°F")
+        spoken = await dispatch.handle_intent(
+            hass,
+            _input(),
+            _item("HassClimateSetTemperature", entity_id=climate.entity_id, temperature=16.67, temperature_side="heat"),
+            "en",
+            None,
+            lambda _entity_id: True,
+        )
+        self.assertTrue(spoken.ok)
+        data = hass.services.async_call.await_args.args[2]
+        self.assertEqual(data["target_temp_low"], 62.0)
+        self.assertEqual(data["target_temp_high"], 79.0)
+        self.assertNotIn("temperature", data)
+
+    async def test_climate_cool_side_updates_high_range_in_imperial(self) -> None:
+        climate = _State(
+            "climate.thermostat",
+            "heat_cool",
+            friendly_name="Thermostat",
+            target_temp_low=65.0,
+            target_temp_high=79.0,
+            temperature=None,
+            temperature_unit="°F",
+            supported_features=3,
+        )
+        hass = _hass(climate, temperature_unit="°F")
+        spoken = await dispatch.handle_intent(
+            hass,
+            _input(),
+            _item("HassClimateSetTemperature", entity_id=climate.entity_id, temperature=25, temperature_side="cool"),
+            "en",
+            None,
+            lambda _entity_id: True,
+        )
+        self.assertTrue(spoken.ok)
+        data = hass.services.async_call.await_args.args[2]
+        self.assertEqual(data["target_temp_low"], 65.0)
+        self.assertEqual(data["target_temp_high"], 77.0)
+
+    async def test_climate_bare_range_command_centers_existing_span(self) -> None:
+        climate = _State(
+            "climate.thermostat",
+            "heat_cool",
+            friendly_name="Thermostat",
+            target_temp_low=65.0,
+            target_temp_high=79.0,
+            temperature=None,
+            temperature_unit="°F",
+            supported_features=3,
+        )
+        hass = _hass(climate, temperature_unit="°F")
+        spoken = await dispatch.handle_intent(
+            hass,
+            _input(),
+            _item("HassClimateSetTemperature", entity_id=climate.entity_id, temperature=21.11),
+            "en",
+            None,
+            lambda _entity_id: True,
+        )
+        self.assertTrue(spoken.ok)
+        data = hass.services.async_call.await_args.args[2]
+        self.assertEqual(data["target_temp_low"], 63.0)
+        self.assertEqual(data["target_temp_high"], 77.0)
+
+    async def test_climate_off_uses_single_setpoint_even_with_stale_range_attrs(self) -> None:
+        climate = _State(
+            "climate.thermostat",
+            "off",
+            friendly_name="Thermostat",
+            target_temp_low=65.0,
+            target_temp_high=79.0,
+            temperature=None,
+            temperature_unit="°F",
+            supported_features=3,
+        )
+        hass = _hass(climate, temperature_unit="°F")
+        spoken = await dispatch.handle_intent(
+            hass,
+            _input(),
+            _item("HassClimateSetTemperature", entity_id=climate.entity_id, temperature=16.67, temperature_side="heat"),
+            "en",
+            None,
+            lambda _entity_id: True,
+        )
+        self.assertTrue(spoken.ok)
+        data = hass.services.async_call.await_args.args[2]
+        self.assertEqual(data["temperature"], 62.0)
+        self.assertEqual(data["hvac_mode"], "heat")
+        self.assertNotIn("target_temp_low", data)
 
     async def test_relative_dim_sends_brightness_step(self) -> None:
         light = _State("light.wohnzimmer", "on", friendly_name="Wohnzimmer Licht", brightness=80)

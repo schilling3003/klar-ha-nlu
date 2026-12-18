@@ -1,7 +1,8 @@
 use crate::lang::catalog;
 use crate::parse::normalize::compact;
 use crate::parse::normalize::umlaut_eq;
-use crate::types::{HomeGraph, Intent, Personality};
+use crate::types::{HomeGraph, Intent, Personality, UnitSystem};
+use crate::units::{speak_temp, TempScale};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,13 +17,23 @@ fn speech() -> &'static crate::lang::Speech {
 /// `speech.py` after the Home Assistant intent so the spoken line matches
 /// what actually ran. Keep Butler style and infra filtering aligned there.
 pub fn speak(intents: &[Intent], personality: Personality, clarify: bool, home: Option<&HomeGraph>) -> String {
+    speak_in_units(intents, personality, clarify, home, UnitSystem::Metric)
+}
+
+pub fn speak_in_units(
+    intents: &[Intent],
+    personality: Personality,
+    clarify: bool,
+    home: Option<&HomeGraph>,
+    operator: UnitSystem,
+) -> String {
     if clarify {
         return speech().need_which.to_string();
     }
     if intents.is_empty() {
         return speak_unknown();
     }
-    wrap(personality, &describe_all(intents, home))
+    wrap(personality, &describe_all(intents, home, operator))
 }
 
 pub fn speak_unknown() -> String {
@@ -47,7 +58,7 @@ pub fn speak_clarify(names: &[String], home: Option<&HomeGraph>) -> String {
     pack.clarify.replace("{names}", &labels.join(pack.clarify_or))
 }
 
-fn describe_all(intents: &[Intent], home: Option<&HomeGraph>) -> String {
+fn describe_all(intents: &[Intent], home: Option<&HomeGraph>, operator: UnitSystem) -> String {
     if intents.len() > 1 && intents.iter().all(|i| i.name == intents[0].name) {
         let names: Vec<String> = intents.iter().map(|i| spoken_where(i, home)).filter(|s| !s.is_empty()).collect();
         if names.len() > 1 {
@@ -56,7 +67,7 @@ fn describe_all(intents: &[Intent], home: Option<&HomeGraph>) -> String {
             }
         }
     }
-    intents.iter().map(|i| describe(i, home)).collect::<Vec<_>>().join(" ")
+    intents.iter().map(|i| describe(i, home, operator)).collect::<Vec<_>>().join(" ")
 }
 
 fn describe_group(name: &str, wheres: &[String]) -> Option<String> {
@@ -79,7 +90,7 @@ fn join_names(names: &[String]) -> String {
     }
 }
 
-fn describe(intent: &Intent, home: Option<&HomeGraph>) -> String {
+fn describe(intent: &Intent, home: Option<&HomeGraph>, operator: UnitSystem) -> String {
     let pack = speech();
     let where_ = spoken_where(intent, home);
     let area = intent.slot("area").unwrap_or("");
@@ -99,7 +110,9 @@ fn describe(intent: &Intent, home: Option<&HomeGraph>) -> String {
         "HassClimateSetTemperature" => {
             let noun = climate_noun(intent);
             let subject = if climate_named(&target, noun) { target } else { format!("{noun} {target}") };
-            pack.climate_set.replace("{noun} {target}", &subject).replace("{n}", intent.slot("temperature").unwrap_or("?"))
+            let temperature =
+                intent.slot("temperature").map(|raw| speak_temp(raw, TempScale::Celsius, operator)).unwrap_or_else(|| "?".into());
+            pack.climate_set.replace("{noun} {target}", &subject).replace("{n}", &temperature)
         }
         "HassClimateGetTemperature" => fill(pack.get_temp),
         "HassGetState" if intent.slot("device_class") == Some("temperature") => fill(pack.get_temp),

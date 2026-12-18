@@ -90,6 +90,25 @@ fn climate_speech_uses_operator_unit() {
     );
     set.unit_system = UnitSystem::Imperial;
     assert_eq!(render_snapshot(&set).speech, "Heizung Wohnzimmer auf 70 Fahrenheit.");
+
+    let imperial_entity = entity(
+        "climate.wohnzimmer",
+        "Heizung Wohnzimmer",
+        "climate",
+        "heat",
+        BTreeMap::from([("temperature_unit".into(), serde_json::json!("°F"))]),
+    );
+    let mut imperial_set = snap(
+        "HassClimateSetTemperature",
+        vec![
+            SpeechSlot { name: "name".into(), value: "Heizung Wohnzimmer".into() },
+            SpeechSlot { name: "temperature".into(), value: "16.67".into() },
+        ],
+        vec![imperial_entity],
+    );
+    imperial_set.unit_system = UnitSystem::Imperial;
+    assert_eq!(render_snapshot(&imperial_set).speech, "Heizung Wohnzimmer auf 62 Fahrenheit.");
+
     let climate = entity(
         "climate.wohnzimmer",
         "Heizung Wohnzimmer",
